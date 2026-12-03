@@ -1,6 +1,6 @@
 extends "res://scripts/stop_scene.gd"
 ## Stacja: można zabrać pasażera. Wsiadający idzie wzdłuż pociągu do wagonu i pojawia się w oknie.
-## Każdy pasażer ma rolę, która coś robi w każdej rundzie walki (strzela, łata, dokłada do pieca).
+## Każdy pasażer ma stałą rolę (strzelec, mechanik, lekarz, zwiadowca...).
 
 const Train := preload("res://scripts/train.gd")
 const WALK_SPEED := 70.0
@@ -11,12 +11,12 @@ var _buttons: Array[Button] = []
 var _panel_wrap: Control
 
 
-func _landmark_path() -> String:
-	return GameState.PLACES["station"]["landmark"]
+func _default_type() -> String:
+	return "station"
 
 
 func _setup() -> void:
-	_passenger = GameState.make_passenger()
+	_passenger = GameState.current.get("passenger", GameState.make_passenger())
 	var role: Dictionary = GameState.ROLES[_passenger["role"]]
 	var panel := PanelContainer.new()
 	var box := UI.vbox(4)
@@ -29,7 +29,7 @@ func _setup() -> void:
 	who.add_child(info)
 	info.add_child(UI.label("%s (%s) czeka na peronie." % [_passenger["name"], role["name"]], 12))
 	info.add_child(UI.wrapped("\"%s\"" % _passenger["note"], 230, 10, Color("c9b38a")))
-	info.add_child(UI.label("W walce: %s" % role["desc"], 10, Color("8fe06a")))
+	info.add_child(UI.label("Rola: %s" % role["desc"], 10, Color("8fe06a")))
 	var row := UI.hbox(10)
 	box.add_child(row)
 	var take := UI.button("Zabierz pasażera", _take, Vector2(130, 20))
@@ -41,14 +41,14 @@ func _setup() -> void:
 	for b in _buttons:
 		b.add_theme_font_size_override("font_size", 10)
 		row.add_child(b)
-	_panel_wrap = UI.place_center(root, panel, 28)
+	_panel_wrap = UI.place_center(root, panel, 50)
 
 
 func _take() -> void:
 	_disable()
 	create_tween().tween_property(_panel_wrap, "modulate:a", 0.0, 0.25)
 	await _walk_to_car()
-	GameState.passengers.append(_passenger)
+	GameState.add_passenger(_passenger)
 	Audio.play("repair")
 	train.rebuild()
 	train.pop_in_rider(GameState.passengers.size() - 1)
@@ -75,8 +75,8 @@ func _walk_to_car() -> void:
 	fade.tween_property(p, "modulate:a", 1.0, 0.2)
 	await fade.finished
 
-	var target_x: float = train.car_door_global().x - 7.0 * Train.SCALE
-	var dur := absf(p.position.x - target_x) / WALK_SPEED
+	var target_x: float = maxf(10.0, train.car_door_global(GameState.passengers.size()).x - 7.0 * Train.SCALE)
+	var dur := minf(3.0, absf(p.position.x - target_x) / WALK_SPEED)
 	var base_y := p.position.y
 	var walk := create_tween()
 	walk.tween_property(p, "position:x", target_x, dur)

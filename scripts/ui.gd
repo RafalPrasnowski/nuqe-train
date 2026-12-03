@@ -79,15 +79,40 @@ static func place_center(root: Control, node: Control, margin: int, at_bottom :=
 	return m
 
 
-## Pasek informacji w lewym górnym rogu.
+## Pasek informacji w lewym górnym rogu + licznik promieniowania (Geiger) w prawym.
+## Odświeżanie: UI.update_hud(label).
 static func hud(root: Control) -> Label:
 	var p := dark_panel()
 	p.position = Vector2(4, 4)
-	var l := label(GameState.hud_text(), 10)
+	var l := label("", 10)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	p.add_child(l)
 	root.add_child(p)
+
+	var rp := dark_panel()
+	rp.name = "Geiger"
+	var row := hbox(4)
+	rp.add_child(row)
+	row.add_child(texture(load("res://assets/sprites/icon_city.png"), 0.4))
+	var rl := label("", 10)
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.add_child(rl)
+	root.add_child(rp)
+	rp.position = Vector2(640 - 4 - 150, 4)
+	l.set_meta("rad", rl)
+	l.set_meta("rad_panel", rp)
+	update_hud(l)
 	return l
+
+
+static func update_hud(l: Label) -> void:
+	l.text = GameState.hud_text()
+	var rl: Label = l.get_meta("rad")
+	rl.text = "Promieniowanie: %d mSv\n%s" % [int(GameState.radiation), GameState.rad_text()]
+	rl.add_theme_color_override("font_color", GameState.rad_color())
+	var rp: Control = l.get_meta("rad_panel")
+	rp.reset_size()
+	rp.position = Vector2(640 - 4 - rp.size.x, 4)
 
 
 ## Wyskakujący tekst (obrażenia itp.), który unosi się i znika.

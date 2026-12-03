@@ -1,14 +1,14 @@
 extends Node2D
 ## Tory rysowane w "świecie" (przewijają się razem z ziemią): pień do rozjazdu,
-## a za punktem rozjazdu dwie odnogi - górna (lewa, w głąb) i dolna (prawa, ku nam).
-## Krajobraz ma dwa takie węzły: tylny (pień + górna odnoga) i przedni (dolna odnoga),
-## żeby budynek przy dolnej odnodze zasłaniał górną, a nie odwrotnie.
+## a za punktem rozjazdu trzy odnogi - górna (w głąb), środkowa (prosto) i dolna (ku nam).
+## Krajobraz ma dwa takie węzły: tylny (pień + górna i środkowa odnoga) i przedni (dolna odnoga),
+## żeby budynek przy dolnej odnodze zasłaniał pozostałe, a nie odwrotnie.
 
 const RAILS_TEX := preload("res://assets/sprites/tile_rails.png")
 const VIEW_W := 640
 const STRIP := 2
-## Przesunięcie odnogi względem pnia (piksele): 0 = górna, 1 = dolna.
-const BRANCH_DY := [-16.0, 18.0]
+## Przesunięcie odnogi względem pnia (piksele): 0 = górna, 1 = środkowa, 2 = dolna.
+const BRANCH_DY := [-16.0, 0.0, 18.0]
 const CURVE_LEN := 150.0
 
 var land: Node2D                 # krajobraz (daje "distance")

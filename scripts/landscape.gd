@@ -12,7 +12,7 @@ const GROUND_TOP := 26.0      # tyle pikseli ziemi widać nad szyną (miejsce na
 
 var landmark: Sprite2D = null
 var distance := 0.0           # ile pociąg przejechał (piksele świata)
-var track_back: Node2D        # pień + górna odnoga
+var track_back: Node2D        # pień + górna i środkowa odnoga
 var track_front: Node2D       # dolna odnoga
 var _layers: Array[Dictionary] = []
 var _landmark_layer: Node2D
@@ -47,11 +47,11 @@ func _ready() -> void:
 	add_child(below)
 	_add_layer("res://assets/sprites/tile_ground.png", r - GROUND_TOP, 1.0)
 	if forked_track:
-		track_back = _add_track(true, [0])
+		track_back = _add_track(true, [0, 1])
 	_landmark_layer = Node2D.new()
 	add_child(_landmark_layer)
 	if forked_track:
-		track_front = _add_track(false, [1])
+		track_front = _add_track(false, [2])
 	else:
 		_add_layer("res://assets/sprites/tile_rails.png", r - 2.0, 1.0)
 	_front_layer = Node2D.new()
@@ -113,7 +113,11 @@ func place_landmark(tex_path: String, x: float, dy := 0.0) -> Sprite2D:
 
 
 func _process(delta: float) -> void:
-	var dx := speed * delta
+	shift(speed * delta)
+
+
+## Przesuwa świat o dx (jak jazda pociągu; ujemne = widok cofa się w lewo, np. za maszynistą).
+func shift(dx: float) -> void:
 	distance += dx
 	for l in _layers:
 		l["offset"] = fposmod(l["offset"] + dx * l["factor"], l["w"])

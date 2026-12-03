@@ -1,28 +1,29 @@
 extends Node2D
 ## Pociąg: duża lokomotywa z maszynistą (główny bohater) w oknie kabiny
-## + zawsze doczepiony wagon pasażerski, w którego oknach widać pasażerów.
-## 3 miejsca na działka (GameState.guns), każde oznaczone białą przerywaną ramką:
-## wieżyczka na czole, dach kabiny, dach wagonu.
+## + wagony z GameState.wagons (pasażerski / bojowy / pancerny), doczepiane w lewo.
+## Miejsca na działka (GameState.gun_mounts()) oznaczone białą przerywaną ramką.
+## Pasażerowie siedzą kolejno w oknach wagonów pasażerskich (w stroju - żółci).
 ## Cały pociąg jest powiększony (SCALE); współrzędne poniżej są w pikselach sprite'ów.
 ## Punkt (0,0) węzła = lewy dół lokomotywy, stojący na szynie.
 ##
-## Tryb wnętrza (enter_interior): ściany "znikają", widać kabinę i wagon od środka,
-## a maszynista (walker) może przejść się po pociągu i obejrzeć pasażerów.
+## Tryb wnętrza (enter_interior): ściany "znikają", widać kabinę i wagony od środka,
+## a maszynista (walker) może przejść się po pociągu, obejrzeć pasażerów i otworzyć skrzynię.
 
 const SCALE := 1.5
 const LOCO_TEX := preload("res://assets/sprites/locomotive_big.png")
 const CAR_TEX := preload("res://assets/sprites/car_passenger.png")
 const DRIVER_TEX := preload("res://assets/sprites/driver.png")
-## Miejsca na działka: [czy na wagonie, punkt w sprite'cie, na którym stoi spód działka].
-const GUN_MOUNTS := [[false, Vector2(106, 14)], [false, Vector2(10, 5)], [true, Vector2(46, 3)]]
+const SUIT_TEX := preload("res://assets/sprites/person_suit.png")
 const SLOT_FRAME := Rect2(-2, -17, 36, 19)  # ramka względem punktu montażu (mieści największe działko)
 const DRIVER_POS := Vector2(18, 19)        # w oknie kabiny
 const CAR_GAP := 4.0
+const CAR_W := 124.0
 const WINDOW_COUNT := 5
 const PERSON_REGION := Rect2(0, 0, 14, 13) # w oknie widać głowę i ramiona
 const CAR_FLOOR := 48.0                    # podłoga wagonu (y w sprite'cie)
 const LOCO_FLOOR := 52.0                   # podłoga kabiny
 const CABIN_SPOT := 30.0                   # gdzie maszynista stoi w kabinie (x w lokomotywie)
+const CRATE_SPOT := 12.0                   # skrzynia w kabinie (x w lokomotywie)
 
 const C_INSIDE := Color("3a2c2a")
 const C_INSIDE_L := Color("5a4234")
@@ -59,15 +60,19 @@ class SlotFrame extends Node2D:
 @export var moving := true
 
 var loco: Sprite2D
-var car: Sprite2D
+var car: Sprite2D                          # pierwszy wagon (zawsze pasażerski)
+var wagon_sprites: Array[Sprite2D] = []    # w kolejności GameState.wagons
 var guns: Array[Sprite2D] = []             # indeks = miejsce; null = puste
+var gun_parents: Array[Sprite2D] = []
 var slot_frames: Array[SlotFrame] = []
 var driver: Sprite2D
 var riders: Array[Sprite2D] = []           # pasażerowie w oknach, w kolejności GameState.passengers
 var walker: Sprite2D                       # maszynista w całości (tryb wnętrza)
 var interior_on := false
 var _interior: Array[CanvasItem] = []      # wszystko, co widać tylko we wnętrzu
-var _cars: Array[Sprite2D] = []
+var _cars: Array[Sprite2D] = []            # wagony (od pierwszego), na końcu lokomotywa
+var _seat_wagon: Array[int] = []           # pasażer nr i -> nr wagonu
+var _seat_window: Array[int] = []          # pasażer nr i -> nr okna
 var _t := 0.0
 var _walk_t := 0.0
 var _walker_x := 0.0                       # dokładna pozycja (sprite stoi na pełnych pikselach)
@@ -81,6 +86,10 @@ static func person_texture(look: int) -> Texture2D:
 	return load("res://assets/sprites/person_%d.png" % look)
 
 
+static func passenger_texture(p: Dictionary) -> Texture2D:
+	return SUIT_TEX if p.get("suit", false) else person_texture(int(p["look"]))
+
+
 func _ready() -> void:
 	scale = Vector2(SCALE, SCALE)
 	rebuild()
@@ -90,23 +99,48 @@ func rebuild() -> void:
 	for c in get_children():
 		c.queue_free()
 	_cars.clear()
+	wagon_sprites.clear()
 	riders.clear()
 	guns.clear()
+	gun_parents.clear()
 	slot_frames.clear()
 	_interior.clear()
+	_seat_wagon.clear()
+	_seat_window.clear()
 	interior_on = false
 
-	car = _add_car(CAR_TEX, -CAR_TEX.get_width() - CAR_GAP)
-	_build_car_interior()
-	for i in mini(GameState.passengers.size(), WINDOW_COUNT):
-		var p := _person_sprite(person_texture(int(GameState.passengers[i]["look"])))
-		p.position = window_pos(i)
-		car.add_child(p)
-		riders.append(p)
-		var seated := _full_person(person_texture(int(GameState.passengers[i]["look"])))
-		seated.position = Vector2(window_pos(i).x, CAR_FLOOR - 24)
-		car.add_child(seated)
+	# wagony od lokomotywy w lewo
+	for k in GameState.wagons.size():
+		var type: String = GameState.wagons[k]
+		var w := _add_car(load(GameState.WAGON_TYPES[type]["texture"]), -(k + 1) * (CAR_W + CAR_GAP))
+		wagon_sprites.append(w)
+		if type == "passenger":
+			_build_car_interior(w)
+		else:
+			_build_cargo_interior(w, type)
+	car = wagon_sprites[0]
+
+	# pasażerowie: kolejno w oknach wagonów pasażerskich
+	var seat := 0
+	for k in GameState.wagons.size():
+		if GameState.wagons[k] != "passenger":
+			continue
+		for win in WINDOW_COUNT:
+			_seat_wagon.append(k)
+			_seat_window.append(win)
+	for i in mini(GameState.passengers.size(), _seat_wagon.size()):
+		var p: Dictionary = GameState.passengers[i]
+		var w := wagon_sprites[_seat_wagon[i]]
+		var tex := passenger_texture(p)
+		var r := _person_sprite(tex)
+		r.position = window_pos(_seat_window[i])
+		w.add_child(r)
+		riders.append(r)
+		var seated := _full_person(tex)
+		seated.position = Vector2(window_pos(_seat_window[i]).x, CAR_FLOOR - 24)
+		w.add_child(seated)
 		_interior.append(seated)
+		seat += 1
 
 	loco = _add_car(LOCO_TEX, 0.0)
 	_build_cabin_interior()
@@ -114,9 +148,11 @@ func rebuild() -> void:
 	driver.position = DRIVER_POS
 	loco.add_child(driver)
 
-	for i in GUN_MOUNTS.size():
-		var parent: Sprite2D = car if GUN_MOUNTS[i][0] else loco
-		var mount: Vector2 = GUN_MOUNTS[i][1]
+	var mounts := GameState.gun_mounts()
+	for i in mounts.size():
+		var k: int = mounts[i][0]
+		var parent: Sprite2D = loco if k < 0 else wagon_sprites[k]
+		var mount: Vector2 = mounts[i][1]
 		var base := ColorRect.new() # podstawka (widać też puste miejsce)
 		base.color = Color("3b3f4a")
 		base.size = Vector2(10, 2)
@@ -126,6 +162,7 @@ func rebuild() -> void:
 		frame.rect = Rect2(mount + SLOT_FRAME.position, SLOT_FRAME.size)
 		parent.add_child(frame)
 		slot_frames.append(frame)
+		gun_parents.append(parent)
 		var id: String = GameState.guns[i] if i < GameState.guns.size() else ""
 		if id == "":
 			guns.append(null)
@@ -138,13 +175,15 @@ func rebuild() -> void:
 		parent.add_child(g)
 		guns.append(g)
 
-	# kładka między wagonem a lokomotywą (widać ją we wnętrzu)
-	var plank := ColorRect.new()
-	plank.color = Color("5d6472")
-	plank.position = Vector2(-CAR_GAP - 3, -LOCO_TEX.get_height() + LOCO_FLOOR - 1)
-	plank.size = Vector2(CAR_GAP + 6, 2)
-	add_child(plank)
-	_interior.append(plank)
+	# kładki między wagonami (widać je we wnętrzu)
+	for k in wagon_sprites.size():
+		var plank := ColorRect.new()
+		plank.color = Color("5d6472")
+		var right_x := wagon_sprites[k].position.x + CAR_W
+		plank.position = Vector2(right_x - 3, -LOCO_TEX.get_height() + (LOCO_FLOOR if k == 0 else 72 - 64 + CAR_FLOOR) - 1)
+		plank.size = Vector2(CAR_GAP + 6, 2)
+		add_child(plank)
+		_interior.append(plank)
 
 	walker = _full_person(DRIVER_TEX)
 	add_child(walker)
@@ -159,7 +198,6 @@ func _person_sprite(tex: Texture2D) -> Sprite2D:
 	s.centered = false
 	s.region_enabled = true
 	s.region_rect = PERSON_REGION
-	s.set_meta("base_y", 0.0)
 	return s
 
 
@@ -180,10 +218,10 @@ func _rect(parent: Node, pos: Vector2, size: Vector2, color: Color) -> ColorRect
 	return r
 
 
-## Przekrój wagonu: ściana od środka, okna, ławki, podłoga.
-func _build_car_interior() -> void:
+## Przekrój wagonu pasażerskiego: ściana od środka, okna, ławki, podłoga.
+func _build_car_interior(w: Sprite2D) -> void:
 	var room := Node2D.new()
-	car.add_child(room)
+	w.add_child(room)
 	_interior.append(room)
 	_rect(room, Vector2(3, 10), Vector2(118, 38), C_INSIDE)
 	_rect(room, Vector2(3, 10), Vector2(118, 3), C_INSIDE_L)
@@ -201,7 +239,24 @@ func _build_car_interior() -> void:
 	_rect(room, Vector2(3, 44), Vector2(118, 1), C_WOOD_L)
 
 
-## Przekrój kabiny: wnętrze, okno, piec i manetki.
+## Wnętrze wagonu bojowego / pancernego: podłoga, skrzynki z amunicją, stalowe ściany.
+func _build_cargo_interior(w: Sprite2D, type: String) -> void:
+	var room := Node2D.new()
+	w.add_child(room)
+	_interior.append(room)
+	var wall := Color("3b3f4a") if type == "armored" else Color(0, 0, 0, 0)
+	if type == "armored":
+		_rect(room, Vector2(4, 8), Vector2(116, 40), wall)
+		for sx in [14, 50, 86]:
+			_rect(room, Vector2(sx, 20), Vector2(20, 3), C_SKY)
+	for bx in [20, 60, 96]:
+		_rect(room, Vector2(bx, 38), Vector2(12, 8), Color("5a6a3a"))
+		_rect(room, Vector2(bx, 38), Vector2(12, 1), Color("7a8a4a"))
+	_rect(room, Vector2(3, 44), Vector2(118, 4), C_FLOOR)
+	_rect(room, Vector2(3, 44), Vector2(118, 1), C_WOOD_L)
+
+
+## Przekrój kabiny: wnętrze, okno, piec, manetki i skrzynia na rzeczy.
 func _build_cabin_interior() -> void:
 	var room := Node2D.new()
 	loco.add_child(room)
@@ -218,6 +273,11 @@ func _build_cabin_interior() -> void:
 	_rect(room, Vector2(41, 24), Vector2(1, 10), Color("c23b3b")) # dźwignia
 	_rect(room, Vector2(5, 49), Vector2(40, 4), C_FLOOR)
 	_rect(room, Vector2(5, 49), Vector2(40, 1), C_WOOD_L)
+	# skrzynia
+	_rect(room, Vector2(6, 41), Vector2(13, 8), Color("1a1620"))
+	_rect(room, Vector2(7, 42), Vector2(11, 7), C_WOOD_L)
+	_rect(room, Vector2(7, 42), Vector2(11, 2), Color("8b4a2b"))
+	_rect(room, Vector2(12, 44), Vector2(2, 2), Color("f0c75e"))
 
 
 func _add_car(tex: Texture2D, x: float) -> Sprite2D:
@@ -244,8 +304,11 @@ func _process(delta: float) -> void:
 		c.position.y = base_y - bump + float(c.get_meta("rail_dy")) / SCALE
 
 
-## Przesunięcie pionowe wagonów, gdy pociąg wjeżdża na odnogę toru (piksele ekranu).
-## Kolejność: 0 = wagon pasażerski, 1 = lokomotywa.
+func car_count() -> int:
+	return _cars.size()
+
+
+## Przesunięcie pionowe wagonu nr index (wg car_count), gdy pociąg wjeżdża na odnogę (piksele ekranu).
 func set_rail_dy(index: int, dy: float) -> void:
 	_cars[index].set_meta("rail_dy", dy)
 
@@ -264,6 +327,14 @@ func muzzle_global(slot: int) -> Vector2:
 	return g.to_global(Vector2(g.texture.get_width(), -g.texture.get_height() / 2.0))
 
 
+## Prostokąt ramki miejsca na działko (globalnie) - do chwytania myszką.
+func slot_rect_global(slot: int) -> Rect2:
+	var f := slot_frames[slot]
+	var a := f.to_global(f.rect.position)
+	var b := f.to_global(f.rect.end)
+	return Rect2(a, b - a)
+
+
 ## Prawa krawędź lokomotywy (globalnie).
 func front_x() -> float:
 	return to_global(Vector2(LOCO_TEX.get_width(), 0)).x
@@ -271,25 +342,33 @@ func front_x() -> float:
 
 ## Górna krawędź pociągu razem z ramkami na działka (globalnie).
 func top_y() -> float:
-	return to_global(Vector2(0, -LOCO_TEX.get_height() + GUN_MOUNTS[1][1].y + SLOT_FRAME.position.y)).y
+	return to_global(Vector2(0, -LOCO_TEX.get_height() + 5 + SLOT_FRAME.position.y)).y
 
 
 func center_global() -> Vector2:
 	return to_global(Vector2(LOCO_TEX.get_width() / 2.0, -LOCO_TEX.get_height() / 2.0))
 
 
-## Środek okna wagonu (globalnie) - tu wsiadają pasażerowie i stąd strzelają.
+## Środek okna pasażera nr i (globalnie) - tu wsiadają pasażerowie i stąd strzelają.
 func window_global(i: int) -> Vector2:
-	return car.to_global(window_pos(i) + Vector2(7, 7))
+	if i >= _seat_wagon.size():
+		return center_global()
+	return wagon_sprites[_seat_wagon[i]].to_global(window_pos(_seat_window[i]) + Vector2(7, 7))
+
+
+## Środek dachu wagonu nr k (globalnie) - tu ląduje Skoczek.
+func roof_global(k: int) -> Vector2:
+	return wagon_sprites[k].to_global(Vector2(CAR_W / 2.0, 4))
 
 
 func driver_global() -> Vector2:
 	return driver.to_global(Vector2(7, 6))
 
 
-## Drzwi wagonu na wysokości peronu (globalnie).
-func car_door_global() -> Vector2:
-	return car.to_global(Vector2(CAR_TEX.get_width() / 2.0, CAR_TEX.get_height() - 12))
+## Drzwi wagonu, w którym usiądzie pasażer nr i, na wysokości peronu (globalnie).
+func car_door_global(i := 0) -> Vector2:
+	var k: int = _seat_wagon[i] if i < _seat_wagon.size() else 0
+	return wagon_sprites[k].to_global(Vector2(CAR_W / 2.0, CAR_TEX.get_height() - 12))
 
 
 # ---------- wnętrze i spacer maszynisty ----------
@@ -323,9 +402,13 @@ func cabin_x() -> float:
 	return CABIN_SPOT
 
 
-## Najdalej w lewo (koniec wagonu) i w prawo (przód kabiny), dokąd może dojść maszynista.
+func crate_x() -> float:
+	return CRATE_SPOT
+
+
+## Najdalej w lewo (koniec ostatniego wagonu) i w prawo (przód kabiny), dokąd może dojść maszynista.
 func walk_min_x() -> float:
-	return car.position.x + 6.0
+	return wagon_sprites[-1].position.x + 6.0
 
 
 func walk_max_x() -> float:
@@ -334,12 +417,18 @@ func walk_max_x() -> float:
 
 ## Gdzie stoi pasażer nr i (środek jego postaci).
 func seat_x(i: int) -> float:
-	return car.position.x + window_pos(i).x + 7.0
+	if i >= _seat_wagon.size():
+		return 0.0
+	return wagon_sprites[_seat_wagon[i]].position.x + window_pos(_seat_window[i]).x + 7.0
 
 
-## Czy punkt x jest w wagonie (a nie w kabinie / na kładce).
-func in_car(x: float) -> bool:
-	return x < car.position.x + CAR_TEX.get_width()
+## Nr wagonu pod punktem x (-1 = kabina / kładka przy kabinie).
+func wagon_at(x: float) -> int:
+	for k in wagon_sprites.size():
+		var wx := wagon_sprites[k].position.x
+		if x >= wx - CAR_GAP and x < wx + CAR_W:
+			return k
+	return -1
 
 
 func walker_x() -> float:
@@ -350,8 +439,7 @@ func set_walker_x(x: float) -> void:
 	_walker_x = x
 	var car_floor := -CAR_TEX.get_height() + CAR_FLOOR
 	var loco_floor := -LOCO_TEX.get_height() + LOCO_FLOOR
-	var car_end := car.position.x + CAR_TEX.get_width()
-	var t := clampf((x - car_end + 2.0) / (CAR_GAP + 4.0), 0.0, 1.0)
+	var t := clampf((x + CAR_GAP + 2.0) / (CAR_GAP + 4.0), 0.0, 1.0)
 	var floor_y := lerpf(car_floor, loco_floor, t)
 	var bob := 1.0 if fmod(_walk_t * 8.0, 2.0) < 1.0 else 0.0
 	walker.position = Vector2(roundf(x - 7.0), floor_y - 24.0 - bob)
@@ -377,7 +465,7 @@ func walker_head_global() -> Vector2:
 
 func recoil(slot: int) -> void:
 	var g := guns[slot]
-	var x: float = GUN_MOUNTS[slot][1].x
+	var x: float = g.position.x
 	var tw := create_tween()
 	tw.tween_property(g, "position:x", x - 4, 0.05)
 	tw.tween_property(g, "position:x", x, 0.15)
@@ -393,7 +481,7 @@ func hit_flash() -> void:
 	tw2.tween_property(self, "position:x", position.x, 0.12)
 
 
-## Postać podskakuje w oknie (np. gdy zagrywa swoją kartę).
+## Postać podskakuje w oknie (np. gdy działa jej rola).
 func hop(s: Sprite2D, color := Color(1.6, 1.6, 1.2)) -> void:
 	if not is_instance_valid(s):
 		return

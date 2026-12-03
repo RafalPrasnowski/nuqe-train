@@ -1,6 +1,6 @@
 extends Node2D
-## Wspólna baza dla przystanków (warsztat, miasto, stacja).
-## Pociąg stoi, w tle budynek. Klasy pochodne nadpisują _landmark_path() i _setup().
+## Wspólna baza dla przystanków (warsztat, miasto, stacja, osiedle, bocznica, baza, boss).
+## Pociąg stoi, w tle budynek bieżącego przystanku (GameState.current). Klasy pochodne nadpisują _setup().
 
 const UI := preload("res://scripts/ui.gd")
 const LANDMARK_X := 430.0      # przed lokomotywą (pociąg zajmuje lewą część ekranu)
@@ -16,13 +16,18 @@ var _leaving := false
 func _ready() -> void:
 	landscape.speed = 0.0
 	train.moving = false
-	landscape.place_landmark(_landmark_path(), LANDMARK_X)
+	var type: String = GameState.current.get("type", _default_type())
+	var lm: Sprite2D = landscape.place_landmark(GameState.PLACES[type]["landmark"],
+		LANDMARK_X - (40.0 if type == "boss" else 0.0))
+	if type == "boss":
+		lm.modulate = GameState.ACTS[mini(GameState.act, GameState.ACTS.size() - 1)]["tint"]
 	hud = UI.hud(root)
 	_setup()
 
 
-func _landmark_path() -> String:
-	return ""
+## Typ przystanku, gdy scena jest uruchomiona bez podróży (np. w testach).
+func _default_type() -> String:
+	return "city"
 
 
 func _setup() -> void:
@@ -30,7 +35,7 @@ func _setup() -> void:
 
 
 func refresh_hud() -> void:
-	hud.text = GameState.hud_text()
+	UI.update_hud(hud)
 
 
 ## Pociąg rusza i odjeżdża z przystanku.
