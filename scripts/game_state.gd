@@ -2,9 +2,9 @@ extends Node
 ## Globalny stan rozgrywki (autoload "GameState"): pociąg, mapa, przejścia między scenami.
 
 const RAIL_Y := 290.0          # wysokość szyny na ekranie (640x360)
-const TRAIN_X := 180.0         # gdzie stoi lokomotywa
+const TRAIN_X := 206.0         # gdzie stoi lokomotywa (lewy dół)
 const TRAIN_SPEED := 110.0     # prędkość przewijania tła (px/s)
-const TOTAL_CHOICES := 3       # ile rozjazdów ma trasa
+const TOTAL_CHOICES := 5       # ile rozjazdów ma trasa
 const START_HP := 40
 const START_SCRAP := 30
 const REPAIR_COST := 10
@@ -48,9 +48,15 @@ const MAP := {
 	"b1": {"type": "city", "next": ["c1", "c2"]},
 	"b2": {"type": "station", "next": ["c2", "c3"]},
 	"b3": {"type": "workshop", "next": ["c3", "c1"]},
-	"c1": {"type": "city", "next": []},
-	"c2": {"type": "workshop", "next": []},
-	"c3": {"type": "station", "next": []},
+	"c1": {"type": "station", "next": ["d1", "d2"]},
+	"c2": {"type": "city", "next": ["d2", "d3"]},
+	"c3": {"type": "workshop", "next": ["d3", "d1"]},
+	"d1": {"type": "city", "next": ["e1", "e2"]},
+	"d2": {"type": "workshop", "next": ["e2", "e3"]},
+	"d3": {"type": "station", "next": ["e3", "e1"]},
+	"e1": {"type": "city", "next": []},
+	"e2": {"type": "station", "next": []},
+	"e3": {"type": "city", "next": []},
 }
 
 const GUN_SLOTS := 3           # tyle miejsc na działka ma pociąg

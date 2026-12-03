@@ -11,7 +11,7 @@ script = ExtResource("1_main")
 script = ExtResource("2_land")
 
 [node name="Train" type="Node2D" parent="."]
-position = Vector2(180, 290)
+position = Vector2(206, 290)
 script = ExtResource("3_train")
 
 [node name="UI" type="CanvasLayer" parent="."]

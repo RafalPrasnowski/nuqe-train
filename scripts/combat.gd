@@ -7,6 +7,7 @@ extends "res://scripts/stop_scene.gd"
 
 const GHOUL_TEX := preload("res://assets/sprites/ghoul.png")
 const BULLET_TEX := preload("res://assets/sprites/bullet.png")
+const GHOUL_SCALE := 1.5       # ghule tej samej skali co pociąg
 const INTENTS := [
 	{"kind": "attack", "name": "Drapnięcie", "dmg": 5},
 	{"kind": "attack", "name": "Ugryzienie", "dmg": 8},
@@ -29,7 +30,7 @@ func _landmark_path() -> String:
 
 func _setup() -> void:
 	var stage := maxi(0, GameState.choices_made - 1)
-	var xs := [440.0] if GameState.choices_made <= 1 else [410.0, 500.0]
+	var xs := [480.0] if GameState.choices_made <= 1 else [450.0, 545.0]
 	for x in xs:
 		var hp: int = 20 + 5 * stage if xs.size() == 1 else 13 + 4 * stage
 		_spawn_ghoul(x, hp)
@@ -51,15 +52,16 @@ func _spawn_ghoul(x: float, hp: int) -> void:
 	var s := Sprite2D.new()
 	s.texture = GHOUL_TEX
 	s.centered = false
-	s.position = Vector2(x, GameState.RAIL_Y + 2.0 - GHOUL_TEX.get_height())
+	s.scale = Vector2(GHOUL_SCALE, GHOUL_SCALE)
+	s.position = Vector2(x, GameState.RAIL_Y + 2.0 - GHOUL_TEX.get_height() * GHOUL_SCALE)
 	add_child(s)
 	var top := s.position.y
-	var bar := UI.bar(50, Color("7fb43a"))
-	bar.position = Vector2(x - 3, top - 14)
+	var bar := UI.bar(56, Color("7fb43a"))
+	bar.position = Vector2(x + 5, top - 14)
 	root.add_child(bar)
 	var label := UI.label("", 10, Color("ff9a7a"))
 	label.custom_minimum_size = Vector2(90, 0)
-	label.position = Vector2(x + 22 - 45, top - 30)
+	label.position = Vector2(x + 33 - 45, top - 30)
 	root.add_child(label)
 	ghouls.append({"sprite": s, "x": x, "hp": hp, "max": hp, "str": 0, "intent": {},
 		"bar": bar, "label": label, "dead": false})
@@ -67,7 +69,7 @@ func _spawn_ghoul(x: float, hp: int) -> void:
 
 func _build_ui() -> void:
 	_train_bar = UI.bar(80, Color("c23b3b"))
-	_train_bar.position = Vector2(train.position.x + 30, train.top_y() - 24)
+	_train_bar.position = Vector2(train.position.x + 60, train.top_y() - 14)
 	root.add_child(_train_bar)
 
 	_turn_label = UI.label("", 13, Color("f0c75e"))
@@ -184,7 +186,7 @@ func _fire(tex: Texture2D, from: Vector2, target: Dictionary) -> void:
 	p.global_position = from
 	var s: Sprite2D = target["sprite"]
 	var tw := create_tween()
-	tw.tween_property(p, "global_position", s.position + Vector2(16, 24), 0.18)
+	tw.tween_property(p, "global_position", s.position + Vector2(24, 36), 0.18)
 	await tw.finished
 	p.queue_free()
 
@@ -195,7 +197,7 @@ func _damage_ghoul(g: Dictionary, amount: int) -> void:
 	g["hp"] = maxi(0, int(g["hp"]) - amount)
 	var s: Sprite2D = g["sprite"]
 	Audio.play("hit")
-	UI.float_text(root, "-%d" % amount, s.position + Vector2(22, 0), Color("ffdd66"))
+	UI.float_text(root, "-%d" % amount, s.position + Vector2(33, 0), Color("ffdd66"))
 	s.modulate = Color(2.0, 0.6, 0.6)
 	create_tween().tween_property(s, "modulate", Color.WHITE, 0.25)
 	var tw := create_tween()
@@ -256,10 +258,10 @@ func _ghoul_act(g: Dictionary) -> void:
 	else:
 		g["str"] = int(g["str"]) + int(it["str"])
 		Audio.play("roar")
-		UI.float_text(root, "Siła +%d!" % it["str"], s.position + Vector2(22, 0), Color("ff9a7a"))
+		UI.float_text(root, "Siła +%d!" % it["str"], s.position + Vector2(33, 0), Color("ff9a7a"))
 		var tw := create_tween()
-		tw.tween_property(s, "scale", Vector2(1.1, 1.1), 0.12)
-		tw.tween_property(s, "scale", Vector2.ONE, 0.2)
+		tw.tween_property(s, "scale", Vector2.ONE * GHOUL_SCALE * 1.1, 0.12)
+		tw.tween_property(s, "scale", Vector2.ONE * GHOUL_SCALE, 0.2)
 		await tw.finished
 	g["intent"] = {}
 	_refresh()

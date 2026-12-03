@@ -13,13 +13,14 @@ func _landmark_path() -> String:
 
 func _setup() -> void:
 	var panel := PanelContainer.new()
-	var box := UI.vbox(4)
+	var box := UI.vbox(3)
 	panel.add_child(box)
-	box.add_child(UI.label("Warsztat - kup jedno z dwóch działek", 14, Color("f0c75e")))
-	var slots := "Miejsca na działka: %d/%d zajęte" % [GameState.gun_count(), GameState.GUN_SLOTS]
-	if GameState.gun_count() >= GameState.GUN_SLOTS:
-		slots += " - nowe zastąpi najsłabsze"
-	box.add_child(UI.label(slots, 10, Color("c9b38a")))
+	var head := UI.hbox(8)
+	box.add_child(head)
+	head.add_child(UI.label("Warsztat - kup jedno z dwóch działek", 13, Color("f0c75e")))
+	var slots := "(miejsca: %d/%d" % [GameState.gun_count(), GameState.GUN_SLOTS]
+	slots += ", nowe zastąpi najsłabsze)" if GameState.gun_count() >= GameState.GUN_SLOTS else ")"
+	head.add_child(UI.label(slots, 9, Color("c9b38a")))
 
 	var row := UI.hbox(10)
 	box.add_child(row)
@@ -30,11 +31,14 @@ func _setup() -> void:
 
 	var bottom := UI.hbox(10)
 	box.add_child(bottom)
-	_repair_button = UI.button("", _repair, Vector2(170, 22))
+	_repair_button = UI.button("", _repair, Vector2(170, 20))
+	_repair_button.add_theme_font_size_override("font_size", 10)
 	bottom.add_child(_repair_button)
-	bottom.add_child(UI.button("Odjedź", _leave, Vector2(110, 22)))
+	var go := UI.button("Odjedź", _leave, Vector2(110, 20))
+	go.add_theme_font_size_override("font_size", 10)
+	bottom.add_child(go)
 
-	UI.place_center(root, panel, 34)
+	UI.place_center(root, panel, 28)
 	_refresh()
 
 
@@ -43,12 +47,14 @@ func _gun_card(id: String) -> Control:
 	var card := UI.dark_panel()
 	var v := UI.vbox(1)
 	card.add_child(v)
-	v.add_child(UI.texture(load(g["texture"]), 2.0))
-	v.add_child(UI.label(g["name"], 14, Color("f0c75e")))
-	v.add_child(UI.wrapped(g["desc"], 160, 10))
+	var top := UI.hbox(6)
+	v.add_child(top)
+	top.add_child(UI.texture(load(g["texture"]), 1.5))
 	var dmg := "%d" % g["damage"] if int(g["shots"]) == 1 else "%d x %d" % [g["damage"], g["shots"]]
-	v.add_child(UI.label("Obrażenia: " + dmg, 11))
-	var b := UI.button("Kup (%d złomu)" % g["price"], _buy.bind(id), Vector2(130, 22))
+	top.add_child(UI.label("%s  (%s obr.)" % [g["name"], dmg], 12, Color("f0c75e")))
+	v.add_child(UI.label(g["desc"], 9))
+	var b := UI.button("Kup (%d złomu)" % g["price"], _buy.bind(id), Vector2(130, 18))
+	b.add_theme_font_size_override("font_size", 10)
 	b.set_meta("price", int(g["price"]))
 	v.add_child(b)
 	_buy_buttons.append(b)

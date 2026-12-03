@@ -9,9 +9,10 @@ script = ExtResource("1_main")
 
 [node name="Landscape" type="Node2D" parent="."]
 script = ExtResource("2_land")
+forked_track = true
 
 [node name="Train" type="Node2D" parent="."]
-position = Vector2(180, 290)
+position = Vector2(206, 290)
 script = ExtResource("3_train")
 
 [node name="UI" type="CanvasLayer" parent="."]

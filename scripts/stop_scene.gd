@@ -3,7 +3,7 @@ extends Node2D
 ## Pociąg stoi, w tle budynek. Klasy pochodne nadpisują _landmark_path() i _setup().
 
 const UI := preload("res://scripts/ui.gd")
-const LANDMARK_X := 330.0
+const LANDMARK_X := 430.0      # przed lokomotywą (pociąg zajmuje lewą część ekranu)
 
 @onready var landscape: Node2D = $Landscape
 @onready var train: Node2D = $Train
