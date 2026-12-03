@@ -1,0 +1,73 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_menu"]
+[ext_resource type="Script" path="res://scripts/landscape.gd" id="2_land"]
+[ext_resource type="Script" path="res://scripts/train.gd" id="3_train"]
+
+[node name="MainMenu" type="Node2D"]
+script = ExtResource("1_menu")
+
+[node name="Landscape" type="Node2D" parent="."]
+script = ExtResource("2_land")
+
+[node name="Train" type="Node2D" parent="."]
+position = Vector2(180, 290)
+script = ExtResource("3_train")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Root" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Center" type="VBoxContainer" parent="UI/Root"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -160.0
+offset_top = 36.0
+offset_right = 160.0
+offset_bottom = 220.0
+grow_horizontal = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="UI/Root/Center"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.78, 0.37, 1)
+theme_override_colors/font_outline_color = Color(0.1, 0.06, 0.08, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 44
+text = "NUQE TRAIN"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="UI/Root/Center"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Postapokaliptyczna podróż po torach"
+horizontal_alignment = 1
+
+[node name="Spacer" type="Control" parent="UI/Root/Center"]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+
+[node name="NewGameButton" type="Button" parent="UI/Root/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 14
+text = "Nowa gra"
+
+[node name="QuitButton" type="Button" parent="UI/Root/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 30)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 14
+text = "Wyjście"
