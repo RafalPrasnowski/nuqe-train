@@ -20,7 +20,11 @@ func _ready() -> void:
 
 	box.add_child(UI.label("HP pociągu: %d/%d" % [GameState.hp, GameState.max_hp]))
 	box.add_child(UI.label("Złom: %d" % GameState.scrap))
-	box.add_child(UI.label("Działko: %s" % GameState.get_gun()["name"]))
+	var gun_names: Array[String] = []
+	for id in GameState.guns:
+		if id != "":
+			gun_names.append(GameState.GUNS[id]["name"])
+	box.add_child(UI.label("Działka: %s" % ", ".join(gun_names)))
 	box.add_child(UI.label("Pokonane ghule: %d" % GameState.ghouls_killed))
 	var names: Array[String] = []
 	for p in GameState.passengers:

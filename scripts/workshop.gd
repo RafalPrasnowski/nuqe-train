@@ -1,5 +1,6 @@
 extends "res://scripts/stop_scene.gd"
-## Warsztat: do wyboru jedno z dwóch działek + naprawa pociągu za złom.
+## Warsztat: do wyboru jedno z dwóch działek (trafia na wolne miejsce, a gdy wszystkie 3 zajęte,
+## zastępuje najsłabsze) + naprawa pociągu za złom.
 
 var _buy_buttons: Array[Button] = []
 var _repair_button: Button
@@ -15,10 +16,14 @@ func _setup() -> void:
 	var box := UI.vbox(4)
 	panel.add_child(box)
 	box.add_child(UI.label("Warsztat - kup jedno z dwóch działek", 14, Color("f0c75e")))
+	var slots := "Miejsca na działka: %d/%d zajęte" % [GameState.gun_count(), GameState.GUN_SLOTS]
+	if GameState.gun_count() >= GameState.GUN_SLOTS:
+		slots += " - nowe zastąpi najsłabsze"
+	box.add_child(UI.label(slots, 10, Color("c9b38a")))
 
 	var row := UI.hbox(10)
 	box.add_child(row)
-	var pool: Array = GameState.GUNS.keys().filter(func(k): return k != "basic" and k != GameState.gun_id)
+	var pool: Array = GameState.GUNS.keys().filter(func(k): return k != "basic")
 	pool.shuffle()
 	for id in pool.slice(0, 2):
 		row.add_child(_gun_card(id))
@@ -55,11 +60,14 @@ func _buy(id: String) -> void:
 	if _bought or GameState.scrap < int(g["price"]):
 		return
 	GameState.scrap -= int(g["price"])
-	GameState.gun_id = id
+	var removed := GameState.install_gun(id)
 	Audio.play("buy")
 	_bought = true
 	train.rebuild()
-	UI.float_text(root, "Zamontowano: %s!" % g["name"], train.muzzle_global() + Vector2(0, -20), Color("f0c75e"))
+	var msg := "Zamontowano: %s!" % g["name"]
+	if removed != "":
+		msg += " (zdjęto: %s)" % removed
+	UI.float_text(root, msg, train.center_global() + Vector2(0, -50), Color("f0c75e"))
 	_refresh()
 
 

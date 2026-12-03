@@ -9,6 +9,7 @@ const START_HP := 40
 const START_SCRAP := 30
 const REPAIR_COST := 10
 const REPAIR_AMOUNT := 10
+const WAGON_SEATS := 5         # tyle okien ma wagon pasażerski
 
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const JOURNEY_SCENE := "res://scenes/journey.tscn"
@@ -52,6 +53,15 @@ const MAP := {
 	"c3": {"type": "station", "next": []},
 }
 
+const GUN_SLOTS := 3           # tyle miejsc na działka ma pociąg
+
+## Rola pasażera = co robi w każdej rundzie walki (po salwie działek).
+const ROLES := {
+	"shooter": {"name": "Strzelec", "desc": "strzela z okna (4 obr.)", "damage": 4},
+	"mechanic": {"name": "Mechanik", "desc": "łata pociąg (+2 HP na rundę)", "heal": 2},
+	"stoker": {"name": "Palacz", "desc": "dokłada do pieca (+1 obr. dla każdego działka)", "gun_bonus": 1},
+}
+
 const PASSENGER_NAMES := ["Zenek", "Halina", "Bronek", "Wiesia", "Mietek", "Jadzia", "Stefan", "Krysia", "Gienek", "Zocha"]
 const PASSENGER_NOTES := [
 	"Milczy i gapi się w okno.",
@@ -65,7 +75,7 @@ const PASSENGER_NOTES := [
 var max_hp := START_HP
 var hp := START_HP
 var scrap := START_SCRAP
-var gun_id := "basic"
+var guns: Array[String] = []  # działka w miejscach 0..GUN_SLOTS-1 ("" = puste miejsce)
 var passengers: Array[Dictionary] = []
 var current_node := "start"
 var choices_made := 0
@@ -93,7 +103,7 @@ func new_game() -> void:
 	max_hp = START_HP
 	hp = START_HP
 	scrap = START_SCRAP
-	gun_id = "basic"
+	guns.assign(["basic", "", ""])
 	passengers.clear()
 	current_node = "start"
 	choices_made = 0
@@ -122,8 +132,35 @@ func journey_finished() -> bool:
 
 # ---------- pociąg ----------
 
-func get_gun() -> Dictionary:
-	return GUNS[gun_id]
+func gun_count() -> int:
+	return guns.filter(func(g): return g != "").size()
+
+
+## Montuje działko w pierwszym wolnym miejscu; gdy wszystkie zajęte, zastępuje najsłabsze.
+## Zwraca nazwę zdjętego działka albo "".
+func install_gun(id: String) -> String:
+	var slot := guns.find("")
+	var removed := ""
+	if slot < 0:
+		slot = 0
+		for i in guns.size():
+			if gun_power(guns[i]) < gun_power(guns[slot]):
+				slot = i
+		removed = GUNS[guns[slot]]["name"]
+	guns[slot] = id
+	return removed
+
+
+func gun_power(id: String) -> int:
+	return int(GUNS[id]["damage"]) * int(GUNS[id]["shots"])
+
+
+## Premia do obrażeń działek od palaczy.
+func gun_bonus() -> int:
+	var b := 0
+	for p in passengers:
+		b += int(ROLES[p["role"]].get("gun_bonus", 0))
+	return b
 
 
 func make_passenger() -> Dictionary:
@@ -131,12 +168,17 @@ func make_passenger() -> Dictionary:
 		"name": PASSENGER_NAMES.pick_random(),
 		"note": PASSENGER_NOTES.pick_random(),
 		"look": randi_range(1, 3),
+		"role": ROLES.keys().pick_random(),
 	}
 
 
+func wagon_full() -> bool:
+	return passengers.size() >= WAGON_SEATS
+
+
 func hud_text() -> String:
-	return "HP %d/%d   Złom: %d   Działko: %s   Pasażerowie: %d   Rozjazd %d/%d" % [
-		hp, max_hp, scrap, get_gun()["name"], passengers.size(), choices_made, TOTAL_CHOICES]
+	return "HP %d/%d   Złom: %d   Działka: %d/%d   Pasażerowie: %d   Rozjazd %d/%d" % [
+		hp, max_hp, scrap, gun_count(), GUN_SLOTS, passengers.size(), choices_made, TOTAL_CHOICES]
 
 
 # ---------- przejścia ----------
@@ -145,6 +187,7 @@ func change_scene(path: String) -> void:
 	if _changing:
 		return
 	_changing = true
+	Engine.time_scale = 1.0
 	_fade.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tw := create_tween()
 	tw.tween_property(_fade, "color:a", 1.0, 0.35)

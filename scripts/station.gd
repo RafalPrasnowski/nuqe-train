@@ -1,8 +1,14 @@
 extends "res://scripts/stop_scene.gd"
-## Stacja: można zabrać pasażera. Na razie pasażerowie tylko jadą (umiejętności dojdą później).
+## Stacja: można zabrać pasażera. Wsiadający idzie wzdłuż pociągu do wagonu i pojawia się w oknie.
+## Każdy pasażer ma rolę, która coś robi w każdej rundzie walki (strzela, łata, dokłada do pieca).
+
+const Train := preload("res://scripts/train.gd")
+const WALK_SPEED := 70.0
+const GROUND_Y := 296.0        # pasażer idzie po ziemi przed torami, żeby było go widać
 
 var _passenger: Dictionary
 var _buttons: Array[Button] = []
+var _panel_wrap: Control
 
 
 func _landmark_path() -> String:
@@ -11,31 +17,72 @@ func _landmark_path() -> String:
 
 func _setup() -> void:
 	_passenger = GameState.make_passenger()
+	var role: Dictionary = GameState.ROLES[_passenger["role"]]
 	var panel := PanelContainer.new()
-	var box := UI.vbox(6)
+	var box := UI.vbox(5)
 	panel.add_child(box)
 	box.add_child(UI.label("Stacja", 18, Color("f0c75e")))
-	box.add_child(UI.texture(load("res://assets/sprites/passenger_%d.png" % _passenger["look"]), 6.0))
-	box.add_child(UI.label("%s czeka na peronie." % _passenger["name"], 13))
-	box.add_child(UI.wrapped("\"%s\"" % _passenger["note"], 220, 11, Color("c9b38a")))
+	box.add_child(UI.texture(Train.person_texture(int(_passenger["look"])), 3.0))
+	box.add_child(UI.label("%s (%s) czeka na peronie." % [_passenger["name"], role["name"]], 13))
+	box.add_child(UI.wrapped("\"%s\"" % _passenger["note"], 240, 11, Color("c9b38a")))
+	box.add_child(UI.label("W walce: %s" % role["desc"], 11, Color("8fe06a")))
 	var row := UI.hbox(10)
 	box.add_child(row)
-	_buttons.append(UI.button("Zabierz pasażera", _take, Vector2(130, 24)))
+	var take := UI.button("Zabierz pasażera", _take, Vector2(130, 24))
+	if GameState.wagon_full():
+		take.disabled = true
+		take.text = "Wagon pełny"
+	_buttons.append(take)
 	_buttons.append(UI.button("Odjedź bez niego", _leave, Vector2(130, 24)))
 	for b in _buttons:
 		row.add_child(b)
-	UI.place_center(root, panel, 34)
+	_panel_wrap = UI.place_center(root, panel, 30)
 
 
 func _take() -> void:
 	_disable()
+	create_tween().tween_property(_panel_wrap, "modulate:a", 0.0, 0.25)
+	await _walk_to_car()
 	GameState.passengers.append(_passenger)
 	Audio.play("repair")
 	train.rebuild()
+	train.pop_in_rider(GameState.passengers.size() - 1)
 	refresh_hud()
-	UI.float_text(root, "%s wsiada do pociągu!" % _passenger["name"], Vector2(train.position.x, 220), Color("f0c75e"))
-	await get_tree().create_timer(0.9).timeout
+	UI.float_text(root, "%s wsiada do pociągu!" % _passenger["name"],
+		train.window_global(GameState.passengers.size() - 1) + Vector2(0, -22), Color("f0c75e"))
+	await get_tree().create_timer(1.1).timeout
 	leave()
+
+
+## Pasażer wychodzi spod stacji, idzie wzdłuż pociągu (przed nim) i wchodzi do wagonu.
+func _walk_to_car() -> void:
+	var tex: Texture2D = Train.person_texture(int(_passenger["look"]))
+	var p := Sprite2D.new()
+	p.texture = tex
+	p.centered = false
+	p.flip_h = true # idzie w lewo
+	var door_x: float = landscape.landmark.position.x + 60.0
+	p.position = Vector2(door_x, GROUND_Y - tex.get_height())
+	p.modulate.a = 0.0
+	add_child(p) # dodany po pociągu = rysowany przed nim
+	var fade := create_tween()
+	fade.tween_property(p, "modulate:a", 1.0, 0.2)
+	await fade.finished
+
+	var target_x: float = train.car_door_global().x - 7.0
+	var dur := absf(p.position.x - target_x) / WALK_SPEED
+	var base_y := p.position.y
+	var walk := create_tween()
+	walk.tween_property(p, "position:x", target_x, dur)
+	var t := 0.0
+	while walk.is_running():
+		t += get_process_delta_time()
+		p.position.y = base_y - (1.0 if fmod(t * 8.0, 2.0) < 1.0 else 0.0)
+		await get_tree().process_frame
+	var out := create_tween()
+	out.tween_property(p, "modulate:a", 0.0, 0.2)
+	await out.finished
+	p.queue_free()
 
 
 func _leave() -> void:
